@@ -249,17 +249,17 @@ def _make_day_cell(app, c, i, day_date, desktop=False, locked=False) -> ft.Conta
             cell_children.append(ft.Container(height=10))
     else:
         cell_children = [
-        ft.Text(to_persian_digits(str(i)), size=13, weight=ft.FontWeight.BOLD, color=fg, expand=2),
-        ft.Text(day_date, size=10),
+        ft.Text(to_persian_digits(str(i)), size=15, weight=ft.FontWeight.BOLD, color=fg, expand=2),
+        ft.Text(day_date, size=10, expand=2),
         ]
         if result == "success":
-            cell_children.append(ft.Icon(ft.Icons.CHECK, size=10, color=fg))
+            status_icon = ft.Icon(ft.Icons.CHECK, size=15, color=fg, expand=1)
         elif result == "failure":
-            cell_children.append(ft.Icon(ft.Icons.CLOSE, size=10, color=fg))
+            status_icon = ft.Icon(ft.Icons.CLOSE, size=15, color=fg)
         elif locked:
-            cell_children.append(ft.Icon(ft.Icons.LOCK, size=10, color=fg))
+            status_icon = ft.Icon(ft.Icons.LOCK, size=15, color=fg)
         else:
-            cell_children.append(ft.Container(height=10))
+            status_icon = ft.Container(height=10)
 
     
 
@@ -278,12 +278,17 @@ def _make_day_cell(app, c, i, day_date, desktop=False, locked=False) -> ft.Conta
             expand=True,
         )
     else:
-        content_bts = ft.Column(
-            cell_children,
-            spacing=0,
-            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-            alignment=ft.MainAxisAlignment.CENTER,
+        content_bts = ft.Row(
+            [ft.Column(
+                cell_children,
+                spacing=0,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                alignment=ft.MainAxisAlignment.CENTER,
+            ),
+            status_icon,],
+            margin=5,
         )
+
 
 
     return ft.Container(
