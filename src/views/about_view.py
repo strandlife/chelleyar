@@ -18,6 +18,8 @@ DESIGNER = {
         "کاربر می‌تواند برای هر روز یادداشت شروع و پایان ثبت کند، "
         "سطح وظیفه را انتخاب کند و پیشرفت خود را در نمودار ببیند."
     ),
+    "license_title": "مجوز عمومی همگانی گنو نسخه ۳ (GPL-3.0-or-later)",
+    "license_url": "https://www.gnu.org/licenses/gpl-3.0.txt",
 
     # ---------- لینک‌های حمایت ----------
     # لینک ثبت ایشوی جدید در گیت‌هاب
@@ -43,6 +45,151 @@ def _launch_url(app, url: str):
 
     page.run_task(launcher.launch_url, url)
 
+
+
+# ==================================================================
+# کارت مجوز برنامه (GPL-3.0)
+# ==================================================================
+
+def _build_license_card(app, d: dict) -> ft.Container:
+    """کارت نمایش مجوز نرم‌افزار آزاد در صفحه درباره"""
+
+    def open_license_text(e):
+        _launch_url(app, d["license_url"])
+
+    def show_summary(e):
+        _show_license_dialog(app, d)
+
+    def open_source(e):
+        _launch_url(app, d["github"])
+
+    return elevated_card(
+        ft.Column([
+            # ----- هدر کارت -----
+            ft.Row([
+                ft.Container(
+                    content=ft.Icon(ft.Icons.GAVEL, size=20, color=ft.Colors.WHITE),
+                    width=40, height=40,
+                    bgcolor=ft.Colors.PRIMARY,
+                    border_radius=10,
+                    alignment=ft.Alignment.CENTER,
+                ),
+                ft.Column([
+                    ft.Text("مجوز و حقوق برنامه", size=14, weight=ft.FontWeight.BOLD),
+                    ft.Text(f"نرم‌افزار آزاد تحت {d['license_title']}",
+                            size=10),
+                ], spacing=0, expand=True),
+            ], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+
+            ft.Container(height=4),
+            ft.Divider(height=1, color=ft.Colors.with_opacity(0.06, ft.Colors.BLACK)),
+            ft.Container(height=8),
+
+            ft.Text(
+                f"حق نشر © ۲۰۲۵ {d['name']}\n"
+                "این برنامه یک نرم‌افزار آزاد است؛ می‌توانید آن را تحت شرایط مجوز "
+                "GNU GPL نسخهٔ ۳ یا (به اختیار) هر نسخهٔ بعدی، بازتوزیع و/یا تغییر دهید.",
+                size=12,
+            ),
+
+            ft.Container(height=8),
+
+            # ----- آزادی‌های نرم‌افزار آزاد -----
+            _feature_row(ft.Icons.PLAY_ARROW, "استفاده برای هر هدفی — شخصی، آموزشی یا سازمانی"),
+            _feature_row(ft.Icons.SEARCH, "مطالعه و بررسی کامل کد منبع"),
+            _feature_row(ft.Icons.BUILD, "تغییر دادن و ساخت نسخه‌های جدید"),
+            _feature_row(ft.Icons.SHARE, "بازتوزیع نسخهٔ اصلی یا تغییر‌یافته، همراه کد منبع"),
+
+            ft.Container(height=4),
+
+            # ----- شرط اصلی (کپی‌لفت) -----
+            ft.Container(
+                content=ft.Row([
+                    ft.Icon(ft.Icons.INFO_OUTLINE, size=14, color=ft.Colors.BLUE_700),
+                    ft.Text(
+                        "شرط اصلی: هر نسخهٔ تغییر‌یافته نیز باید تحت همین مجوز و "
+                        "همراه با کد منبع کامل منتشر شود.",
+                        size=11, color=ft.Colors.BLUE_700, expand=True,
+                    ),
+                ], spacing=6),
+                padding=10,
+                bgcolor=ft.Colors.with_opacity(0.08, ft.Colors.BLUE),
+                border_radius=8,
+            ),
+
+            ft.Container(height=10),
+
+            # ----- دکمه‌ها -----
+            ft.Row([
+                ft.OutlinedButton("متن کامل مجوز",
+                                  icon=ft.Icons.OPEN_IN_NEW,
+                                  on_click=open_license_text),
+                ft.OutlinedButton("خلاصه فارسی",
+                                  icon=ft.Icons.DESCRIPTION,
+                                  on_click=show_summary),
+                ft.OutlinedButton("کد منبع",
+                                  icon=ft.Icons.CODE,
+                                  on_click=open_source),
+            ], spacing=8, wrap=True),
+        ], spacing=6),
+        padding=16,
+    )
+
+
+def _show_license_dialog(app, d: dict):
+    """دیالوگ خلاصهٔ غیررسمی فارسی مجوز GPL-3.0"""
+    page = app.page
+
+    def open_full(e):
+        page.pop_dialog()
+        _launch_url(app, d["license_url"])
+
+    def _bullet(icon, color, text):
+        return ft.Row([
+            ft.Icon(icon, size=13, color=color),
+            ft.Text(text, size=12, expand=True),
+        ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.START)
+
+    ok = ft.Colors.GREEN_600
+    warn = ft.Colors.ORANGE_700
+
+    dialog = ft.AlertDialog(
+        modal=True,
+        title=ft.Row([
+            ft.Icon(ft.Icons.GAVEL, color=ft.Colors.PRIMARY, size=24),
+            ft.Text("خلاصهٔ مجوز GPL-3.0", weight=ft.FontWeight.BOLD),
+        ]),
+        content=ft.Column([
+            ft.Text("✔ شما آزاد هستید:", size=12, weight=ft.FontWeight.BOLD),
+            _bullet(ft.Icons.CHECK_CIRCLE, ok, "استفاده از برنامه برای هر هدفی"),
+            _bullet(ft.Icons.CHECK_CIRCLE, ok, "مطالعه و بررسی کد منبع"),
+            _bullet(ft.Icons.CHECK_CIRCLE, ok, "تغییر دادن و ساخت نسخه‌های جدید"),
+            _bullet(ft.Icons.CHECK_CIRCLE, ok, "توزیع مجدد، حتی به‌صورت رایگان"),
+            ft.Container(height=6),
+            ft.Text("⚠ در مقابل، این تعهدات را دارید:", size=12, weight=ft.FontWeight.BOLD),
+            _bullet(ft.Icons.ERROR_OUTLINE, warn, "نسخه‌های تغییر‌یافته هم باید تحت همین مجوز منتشر شوند"),
+            _bullet(ft.Icons.ERROR_OUTLINE, warn, "کد منبع باید در اختیار دریافت‌کنندگان باشد"),
+            _bullet(ft.Icons.ERROR_OUTLINE, warn, "اعلان‌های حق نشر باید حفظ شود"),
+            _bullet(ft.Icons.ERROR_OUTLINE, warn, "برنامه بدون هیچ گارانتی‌ای ارائه می‌شود"),
+            ft.Container(height=8),
+            ft.Container(
+                content=ft.Text(
+                    "این متن صرفاً خلاصهٔ اطلاع‌رسانی است و جایگزین متن رسمی مجوز نیست؛ "
+                    "تنها نسخهٔ انگلیسی اعتبار حقوقی دارد.",
+                    size=10, color=ft.Colors.BLUE_700,
+                ),
+                padding=10,
+                bgcolor=ft.Colors.with_opacity(0.08, ft.Colors.BLUE),
+                border_radius=8,
+            ),
+        ], spacing=4, scroll=ft.ScrollMode.AUTO, width=340, height=380),
+        actions=[
+            ft.TextButton("بستن", on_click=lambda e: page.pop_dialog()),
+            ft.TextButton("متن کامل (انگلیسی)", icon=ft.Icons.OPEN_IN_NEW, on_click=open_full),
+        ],
+    )
+    page.show_dialog(dialog)
+
 def build_about_view(app) -> ft.Control:
     d = DESIGNER
 
@@ -50,6 +197,7 @@ def build_about_view(app) -> ft.Control:
     contact_card = _build_contact_card(app, d)
     about_card = _build_about_app_card(d)
     support_card = _build_support_card(app, d)
+    license_card = _build_license_card(app, d)
 
     footer = ft.Container(
         content=ft.Column([
@@ -80,6 +228,8 @@ def build_about_view(app) -> ft.Control:
                 top_row,
                 ft.Container(height=14),
                 about_card,
+                ft.Container(height=14),
+                license_card,
                 ft.Container(height=14),
                 support_card,
                 footer,
@@ -240,8 +390,7 @@ def _build_about_app_card(d: dict) -> ft.Container:
                        color=ft.Colors.with_opacity(0.06, ft.Colors.BLACK)),
             ft.Container(height=4),
 
-            ft.Text(d["app_description"], size=12,
-                    color=ft.Colors.GREY_700),
+            ft.Text(d["app_description"], size=12),
 
             ft.Container(height=8),
 
@@ -263,7 +412,7 @@ def _build_about_app_card(d: dict) -> ft.Container:
 def _feature_row(icon, text: str) -> ft.Row:
     return ft.Row([
         ft.Icon(icon, size=14, color=ft.Colors.PRIMARY),
-        ft.Text(text, size=11, color=ft.Colors.GREY_700, expand=True),
+        ft.Text(text, size=14, expand=True),
     ], spacing=8,
         vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
