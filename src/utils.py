@@ -86,3 +86,30 @@ def resolve_log_level(chelleh, log):
     if isinstance(idx, int) and 0 <= idx < len(chelleh.levels or []):
         return chelleh.levels[idx]
     return None
+
+def _is_desktop(app) -> bool:
+    page = getattr(app, "page", None)
+    try:
+        return bool(page and page.width and page.width >= 900)
+    except Exception:
+        return False
+
+def _level_picker(levels, current_id) -> ft.RadioGroup:
+    """انتخاب‌گر سطح به شکل لیست — مثل Dropdown با .value کار می‌کند"""
+    return ft.RadioGroup(
+        value=current_id,
+        content=ft.Column(
+            [
+                ft.Container(
+                    content=ft.Radio(
+                        value=lv["id"],   # ← کلید = id، نه ایندکس
+                        label=f"{lv['title']} "
+                              f"({to_persian_digits(str(lv['score']))} امتیاز)",
+                    ),
+                    padding=ft.Padding.symmetric(vertical=2, horizontal=6),
+                )
+                for lv in levels
+            ],
+            spacing=2,
+        ),
+    )
