@@ -2,7 +2,7 @@ from datetime import date, timedelta
 import flet as ft
 import uuid
 import jdatetime
-from utils import to_persian_digits
+from utils import to_persian_digits, _is_desktop, _level_picker
 
 from farscal import format_jdate
 
@@ -22,7 +22,6 @@ def _find_level_by_id(c, level_id) -> dict | None:
             return lv
     return None
 
-
 def _resolve_log_level(c, log) -> dict | None:
     """سطح ثبت‌شده‌ی یک لاگ: اول level_id، بعد level_index (داده‌های قدیمی)."""
     lid = log.get("level_id")
@@ -35,16 +34,11 @@ def _resolve_log_level(c, log) -> dict | None:
         return c.levels[idx]
     return None
 
-
-
-def get_day_date(c, day: int) -> date:
-    """تاریخ واقعی روز n از چله را برمی‌گرداند."""
-    start = date.fromisoformat(c.cycle_start_date)
-    return start + timedelta(days=day - 1)
-
 def get_day_date_jd(c, day: int) -> jdatetime.date:
     """تاریخ شمسیِ روز n از چله"""
-    return _to_jd(get_day_date(c, day))
+    return _to_jd(c.get_day_date(day))
+
+
 
 def build_day_detail_view(app) -> ft.Control:
     c = app.current_chelleh
@@ -56,24 +50,23 @@ def build_day_detail_view(app) -> ft.Control:
     for lv in (c.levels or []):
         lv.setdefault("id", str(uuid.uuid4()))
 
-    day = app.selected_day
+    day = app.selected_day    # day type = int
     if day < 1 or day > c.total_days:
         return _error_view(app, "شماره روز نامعتبر است")
 
-    is_editable = (day == c.current_day) and (c.status == "active")
-
+    is_editable = c.is_current_day(day) and (c.status == "active")
 
     key = str(day)
     if key not in c.daily_logs:
         c.daily_logs[key] = {
             "morning_note": "",
             "evening_note": "",
-            "level_id": None,        # ← به‌جای "level_index": 0
+            "level_id": None,
             "score": 0,
             "result": None,
             "morning_saved": False,
             "evening_saved": False,
-            "date": get_day_date(c, day).isoformat(),
+            "date": c.get_day_date(day).isoformat(),
         }
     log = c.daily_logs[key]
 
@@ -290,21 +283,25 @@ def _editable_view(app, c, day, log, day_header) -> ft.Control:
                       if isinstance(li, int) and 0 <= li < len(c.levels)
                       else c.levels[0]["id"])
 
-    level_dd = ft.Dropdown(
-        label="سطح وظیفه امروز",
-        value=current_id,
-        border=ft.OutlineInputBorder(border_radius=12),
-        filled=True,
-        expand=True,
-        options=[
-            ft.DropdownOption(
-                key=lv["id"],          # ← کلید = id، نه ایندکس
-                text=f"{lv['title']} "
-                     f"({to_persian_digits(str(lv['score']))} امتیاز)",
-            )
-            for lv in c.levels
-        ],
-    )
+    if _is_desktop(app):
+        level_dd = _level_picker(c.levels, current_id)
+
+    else:
+        level_dd = ft.Dropdown(
+            label="سطح وظیفه امروز",
+            value=current_id,
+            border=ft.OutlineInputBorder(border_radius=12),
+            filled=True,
+            expand=True,
+            options=[
+                ft.DropdownOption(
+                    key=lv["id"],          # ← کلید = id، نه ایندکس
+                    text=f"{lv['title']} "
+                        f"({to_persian_digits(str(lv['score']))} امتیاز)",
+                )
+                for lv in c.levels
+            ],
+        )
 
     submit_btn = ft.Button(
         "ثبت وضعیت و بازگشت",
@@ -565,7 +562,6 @@ def _read_note(icon, label, text, color) -> ft.Container:
         padding=ft.Padding.only(top=6),
     )
 
-
 # ==================================================================
 # منطق ثبت روز
 # ==================================================================
@@ -598,7 +594,7 @@ def _record_success(app, c, log, lv, score):
 
     log["score"] = score
     log["result"] = "success"
-    log["date"] = get_day_date(c, c.current_day).isoformat()
+    log["date"] = c.get_day_date(c.current_day).isoformat()
 
     if c.is_last_day():
         _show_completion_dialog(app, c)
@@ -609,7 +605,6 @@ def _record_success(app, c, log, lv, score):
         app.snack(f"روز {prev} با موفقیت ثبت شد ✅")
         app.selected_day = None
         app.navigate("/status")
-
 
 # ==================================================================
 # دیالوگ‌ها
@@ -629,7 +624,7 @@ def _show_failure_dialog(app, c, log, lv):
 
         log["score"] = 0
         log["result"] = "failure"
-        log["date"] = get_day_date(c, c.current_day).isoformat()
+        log["date"] = c.get_day_date(c.current_day).isoformat()
 
         app.fail_chelleh(c)
         app.snack("چله شکست خورد و از ابتدا شروع شد")
@@ -680,25 +675,15 @@ def _show_completion_dialog(app, c):
     page = app.page
     action = {"value": None}
     start_jd = _to_jd(date.fromisoformat(c.cycle_start_date))
-    end_jd = _to_jd(get_day_date(c, c.current_day))
+    end_jd = _to_jd(c.get_day_date(c.current_day))
 
     def do_action():
-        c.history.append({
-            "cycle": c.cycle_number,
-            "start_date": c.cycle_start_date,
-            "end_date": get_day_date(c, c.current_day).isoformat(),
-            "days_completed": c.total_days,
-            "status": "completed",
-        })
         if action["value"] == "renew":
-            c.cycle_number += 1
-            c.total_days += 40
-            c.current_day += 1
-            c.cycle_start_date = get_day_date(c, c.current_day).isoformat()
+            c.renew_cycle()
             app.db.save_chelleh(c)
-            app.snack(
-                f"چله تمدید شد! از روز {c.current_day} ادامه دهید 🎉")
+            app.snack(f"دوره {to_persian_digits(str(c.cycle_number))} شروع شد! از روز ۱ ادامه دهید 🎉")
         else:
+            c.close_cycle("completed")
             c.status = "completed"
             app.db.save_chelleh(c)
             app.snack("چله با موفقیت به پایان رسید 🎉")
@@ -709,6 +694,7 @@ def _show_completion_dialog(app, c):
         if action["value"]:
             do_action()
 
+    # پنجره ای برای تعیین تکلیف چله به پایان رسیده
     dialog = ft.AlertDialog(
         modal=True,
         title=ft.Row([

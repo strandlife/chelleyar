@@ -1,6 +1,7 @@
 import flet as ft
 
 from models import Chelleh
+from utils import to_persian_digits
 
 
 class NavigationMixin:
@@ -50,6 +51,18 @@ class NavigationMixin:
         """رفتن به صفحه ویرایش چله"""
         self.editing_chelleh = ch
         self.navigate("/edit")
+
+    def restart_chelleh(self, ch: Chelleh):
+        """آغاز دوباره‌ی چله‌ی پایان‌یافته و رفتن به صفحه‌ی وضعیت."""
+        if ch.status != "completed":
+            self.snack("فقط چله‌ی پایان‌یافته را می‌توان از نو آغاز کرد")
+            return
+
+        ch.restart()
+        self.current_chelleh = ch
+        self.db.save_chelleh(ch)
+        self.snack(f"چله از نو آغاز شد — دوره {to_persian_digits(str(ch.cycle_number))} 🎯")
+        self.refresh()
 
     def open_settings(self, ch):
         """رفتن به صفحه ویرایش چله"""

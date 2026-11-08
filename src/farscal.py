@@ -1,5 +1,6 @@
 from __future__ import annotations
 from datetime import time as dtime, timedelta
+from datetime import date as gdate
 
 import flet as ft
 import jdatetime
@@ -98,6 +99,8 @@ def _cal_dialog(page, title, content, actions):
 # ---------- ابزار تاریخ/زمان ----------
 
 def format_jdate(d, fmt="yyyy/MM/dd", persian=True):
+    if isinstance(d, gdate) and not isinstance(d, jdatetime.date):
+        d = jdatetime.date.fromgregorian(date=d)
     out, i = [], 0
     while i < len(fmt):
         for tok in ("WWWW", "MMMM", "yyyy", "yy", "MM", "dd", "M", "d"):
