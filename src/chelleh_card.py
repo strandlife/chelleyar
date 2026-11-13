@@ -624,7 +624,7 @@ def build_chelleh_card(app, c) -> ft.Control:
                 content=circle_content,
                 width=52, height=52,
                 bgcolor=circle_bg,
-                border_radius=26,
+                border_radius=10,
                 alignment=ft.Alignment.CENTER,
             ),
             ft.Column(
