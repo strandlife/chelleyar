@@ -5,7 +5,8 @@ import flet_charts as fch
 
 from farscal import format_jdate
 from theme import elevated_card
-from utils import to_jalali, to_persian_digits, find_level_by_id, resolve_log_level
+from utils import readable_text_color 
+from utils import to_persian_digits, resolve_log_level
 
 
 
@@ -17,13 +18,16 @@ def _to_jd(gd: date) -> jdatetime.date:
 
 def _as_gdate(v) -> date:
     """str ISO یا date — هر دو (رکوردهای قدیمیِ pre-fix)"""
+    if v is None:
+        return None
+    if isinstance(v, date):
+        return v
     return v if isinstance(v, date) else date.fromisoformat(v)
 
 
 def build_stats_view(app) -> ft.Control:
     page = app.page
     c = app.current_chelleh
-
     # ---------- بررسی وجود چله ----------
     if not c:
         return ft.SafeArea(
@@ -35,13 +39,29 @@ def build_stats_view(app) -> ft.Control:
         )
 
     # ---------- محاسبه آمار ----------
-    start = date.fromisoformat(c.cycle_start_date) if c.cycle_start_date else date.today()
+    start = _as_gdate(c.cycle_start_date) or date.today()
     total_score = 0
     done_days = 0
     failed_days = 0
     best_day_score = 0
     best_day_num = 0
     success_level_counts = {}   # {level_index: count}
+
+    levels = [
+        {
+            "id":    lv.get("id"),
+            "title": lv.get("title", "-"),
+            "color": lv.get("color", "#9E9E9E"),
+            "score": lv.get("score", 0),
+        }
+        for lv in c.levels
+    ]
+
+    level_stats = []
+
+    for lv in levels:
+        count = success_level_counts.get(lv.get("id"), 0)
+        level_stats.append(level_stat_row(lv, count, done_days))
 
     for i in range(1, c.total_days + 1):
         rec = c.daily_logs.get(str(i), {})
@@ -50,23 +70,27 @@ def build_stats_view(app) -> ft.Control:
         if result == "success":
             score = rec.get("score", 0)
             lv = resolve_log_level(c, rec)
-            rod_color = lv["color"] if lv else "#4CAF50"
             total_score += score
             done_days += 1
-            if score > best_day_score:
+            # شرط: اولین روز موفق، یا امتیاز بالاتر از بهترین فعلی
+            if best_day_num == 0 or score > best_day_score:
                 best_day_score, best_day_num = score, i
             if lv:
                 lid = lv.get("id")
                 success_level_counts[lid] = success_level_counts.get(lid, 0) + 1
+            resolved_total = sum(success_level_counts.values())
         elif result == "failure":
             failed_days += 1
-            rod_color = "#C62828"
-        else:
-            score = 0
-            rod_color = ft.Colors.with_opacity(0.15, ft.Colors.GREY)
 
     avg = round(total_score / done_days, 1) if done_days else 0
     success_rate = round(done_days / c.total_days * 100) if c.total_days else 0
+
+    # ---------- تفکیک سطوح (بعد از محاسبهٔ آمار) ----------
+    resolved_total = sum(success_level_counts.values())
+    level_stats = [
+        level_stat_row(lv, success_level_counts.get(lv["id"], 0), resolved_total)
+        for lv in levels
+    ]
 
     # ---------- کارت‌های خلاصه ----------
     summary_row = ft.ResponsiveRow([
@@ -98,32 +122,40 @@ def build_stats_view(app) -> ft.Control:
             icon=ft.Icons.EMOJI_EVENTS,
             label="بهترین روز",
             value=to_persian_digits(f"روز {best_day_num}") if best_day_num else "—",
-            subtitle=to_persian_digits(f"{best_day_score} امتیاز") if best_day_score else "ثبت نشده",
+            subtitle=to_persian_digits(f"{best_day_score} امتیاز") if best_day_num else "ثبت نشده",
             color="#7B1FA2",
             col={"xs": 6, "sm": 6, "md": 3},
         ),
     ], spacing=10, run_spacing=10)
 
     # ---------- نمودار ستونی ----------
+    # ✅ بعد
     chart_groups = []
     for i in range(c.total_days):
         day_key = str(i + 1)
         rec = c.daily_logs.get(day_key, {})
         result = rec.get("result")
 
+        day_date_str = format_jdate(
+            _to_jd(start + timedelta(days=i)), "d MMMM"
+        )
+
         if result == "success":
             score = rec.get("score", 0)
-            li = rec.get("level_index", 0)
-            if 0 <= li < len(c.levels):
-                rod_color = c.levels[li]["color"]
-            else:
-                rod_color = "#4CAF50"
+            # منبع واحد تشخیص سطح — همان تابعی که در آمار و جزئیات استفاده می‌شود
+            lv = resolve_log_level(c, rec)
+            rod_color = lv["color"] if lv else "#4CAF50"
+            tooltip_text = (
+                f"روز {i + 1} ({day_date_str}): {score} امتیاز"
+            )
         elif result == "failure":
             score = 0
             rod_color = "#C62828"
+            tooltip_text = f"روز {i + 1} ({day_date_str}): شکست"
         else:
             score = 0
             rod_color = ft.Colors.with_opacity(0.15, ft.Colors.GREY)
+            tooltip_text = f"روز {i + 1} ({day_date_str}): بدون ثبت"
 
         chart_groups.append(
             fch.BarChartGroup(
@@ -135,19 +167,17 @@ def build_stats_view(app) -> ft.Control:
                         color=rod_color,
                         width=8,
                         border_radius=3,
-                        tooltip=to_persian_digits(
-                            f"روز {i + 1} "
-                            f"({format_jdate(_to_jd(start + timedelta(days=i)), 'd MMMM')}): "
-                            f"{score} امتیاز"
-                        ),
+                        tooltip=to_persian_digits(tooltip_text),
                     )
                 ],
             )
         )
 
-    max_score = max([lv["score"] for lv in c.levels] + [1])
+
+    max_score = max([lv["score"] for lv in levels] + [1])
     max_y = max_score + 1
 
+    grid_interval = 1 if max_y <= 12 else max(1, max_y // 10)
     chart = fch.BarChart(
         groups=chart_groups,
         bottom_axis=fch.ChartAxis(
@@ -165,7 +195,7 @@ def build_stats_view(app) -> ft.Control:
             title=ft.Text("امتیاز", size=10),
         ),
         horizontal_grid_lines=fch.ChartGridLines(
-            interval=1,
+            interval=grid_interval,
             color=ft.Colors.with_opacity(0.1, ft.Colors.GREY),
             width=0.5,
         ),
@@ -176,6 +206,24 @@ def build_stats_view(app) -> ft.Control:
         max_y=max_y,
         interactive=True,
         expand=True,
+    )
+    _legend_rows = [
+        ft.Row([
+            ft.Container(width=12, height=12, bgcolor=lv["color"],
+                        border_radius=3),
+            ft.Text(lv["title"], size=10, color=ft.Colors.GREY_600,
+                    max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+        ], spacing=4)
+        for lv in levels
+    ]
+    _legend_rows.append(
+        ft.Row([
+            ft.Container(
+                width=12, height=12,
+                bgcolor=ft.Colors.with_opacity(0.15, ft.Colors.GREY),
+                border_radius=3),
+            ft.Text("بدون ثبت", size=10, color=ft.Colors.GREY_600),
+        ], spacing=4)
     )
 
     chart_card = elevated_card(
@@ -190,39 +238,17 @@ def build_stats_view(app) -> ft.Control:
                 height=240,
                 padding=ft.Padding.only(top=12),
             ),
-            # راهنمای رنگ
             ft.Container(
-                content=ft.Row([
-                    ft.Row([
-                        ft.Container(width=12, height=12, bgcolor="#2E7D32",
-                                     border_radius=3),
-                        ft.Text("موفق", size=10, color=ft.Colors.GREY_600),
-                    ], spacing=4),
-                    ft.Row([
-                        ft.Container(width=12, height=12, bgcolor="#C62828",
-                                     border_radius=3),
-                        ft.Text("شکست", size=10, color=ft.Colors.GREY_600),
-                    ], spacing=4),
-                    ft.Row([
-                        ft.Container(
-                            width=12, height=12,
-                            bgcolor=ft.Colors.with_opacity(0.15, ft.Colors.GREY),
-                            border_radius=3),
-                        ft.Text("بدون ثبت", size=10, color=ft.Colors.GREY_600),
-                    ], spacing=4),
-                ], spacing=14, wrap=True, run_spacing=6),
+                content=ft.Row(_legend_rows, spacing=14, wrap=True, run_spacing=6),
                 padding=ft.Padding.only(top=8),
             ),
-        ], spacing=6),
+        ], 
+        spacing=6
+        ),
         padding=16,
     )
-
+    
     # ---------- تفکیک بر اساس سطوح ----------
-    level_stats = []
-    for lv in c.levels:
-        count = success_level_counts.get(lv.get("id"), 0)
-        level_stats.append(_level_stat_row(lv, count, done_days))
-
     levels_card = elevated_card(
         ft.Column([
             ft.Row([
@@ -233,6 +259,7 @@ def build_stats_view(app) -> ft.Control:
             ], spacing=8),
             ft.Container(height=4),
             *level_stats,
+
         ], spacing=8),
         padding=16,
     )
@@ -291,49 +318,6 @@ def build_stats_view(app) -> ft.Control:
                 border_radius=10,
             )
         )
-
-    if detail_rows:
-        details_content = ft.Column(detail_rows, spacing=6)
-    else:
-        details_content = ft.Container(
-            content=ft.Column([
-                ft.Icon(ft.Icons.INBOX_OUTLINED, size=36,
-                        color=ft.Colors.GREY_400),
-                ft.Text("هنوز روزی ثبت نشده است", size=12,
-                        color=ft.Colors.GREY_600),
-            ], horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                spacing=6),
-            alignment=ft.Alignment.CENTER,
-            padding=30,
-        )
-
-    details_card = elevated_card(
-        ft.Column([
-            ft.Row([
-                ft.Icon(ft.Icons.LIST_ALT_OUTLINED, size=18,
-                        color=ft.Colors.PRIMARY),
-                ft.Text("جزئیات روزهای موفق", size=14,
-                        weight=ft.FontWeight.BOLD),
-                ft.Container(expand=True),
-                ft.Container(
-                    content=ft.Text(
-                        to_persian_digits(f"{done_days} روز"),
-                        size=10,
-                        color=ft.Colors.WHITE,
-                        weight=ft.FontWeight.BOLD
-                        ),
-                    padding=ft.Padding.symmetric(vertical=4, horizontal=10),
-                    bgcolor=ft.Colors.PRIMARY,
-                    border_radius=10,
-                ),
-            ], spacing=8,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            ft.Container(height=4),
-            details_content,
-        ], spacing=8),
-        padding=16,
-    )
-
     # ---------- تاریخچه دوره‌ها ----------
     history_card = _build_history_card(c)
 
@@ -354,7 +338,6 @@ def build_stats_view(app) -> ft.Control:
                 summary_row,
                 chart_card,
                 levels_card,
-                details_card,
                 history_card if history_card else ft.Container(),
                 back_row,
                 ft.Container(height=24),
@@ -362,7 +345,6 @@ def build_stats_view(app) -> ft.Control:
             padding=ft.Padding.only(left=16, right=16, top=16, bottom=8),
         ),
     ], spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
-
 
 # ---------- کارت آمار ----------
 def _stat_card(icon, label: str, value: str, subtitle: str,
@@ -379,7 +361,7 @@ def _stat_card(icon, label: str, value: str, subtitle: str,
                 ft.Container(expand=True),
             ]),
             ft.Container(height=4),
-            ft.Text(to_persian_digits(value), size=22, weight=ft.FontWeight.BOLD,
+            ft.Text(value, size=22, weight=ft.FontWeight.BOLD,
                     color=color),
             ft.Text(label, size=12, weight=ft.FontWeight.W_500),
             ft.Text(subtitle, size=10, color=ft.Colors.GREY_600),
@@ -399,44 +381,49 @@ def _stat_card(icon, label: str, value: str, subtitle: str,
 
 
 # ---------- ردیف تفکیک سطح ----------
-def _level_stat_row(lv: dict, count: int, total: int) -> ft.Container:
-    ratio = count / total if total else 0
-    color = lv["color"]
+def level_stat_row(lv: dict, count: int, successful_total: int) -> ft.Container:
+    ratio = count / successful_total if successful_total else 0
+
+    # ---------- جفت رنگ پس‌زمینه/متن ----------
+    bg = lv.get("color", "#9E9E9E")        # رنگ سطح = پس‌زمینه (رنگ معنادار)
+    fg = readable_text_color(bg)           # متن با کنتراست خودکار
+    fg_muted = ft.Colors.with_opacity(0.8, fg)   # متن ثانویه
 
     return ft.Container(
         content=ft.Row([
-            ft.Container(
-                width=14, height=14,
-                bgcolor=color,
-                border_radius=4,
-            ),
             ft.Column([
-                ft.Text(lv["title"], size=12,
-                        weight=ft.FontWeight.W_500,
-                        max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
                 ft.Text(
-                    to_persian_digits(f"{lv['score']} امتیاز"),
+                    lv.get("title", "-"),
+                    size=12,
+                    weight=ft.FontWeight.W_500,
+                    max_lines=1, overflow=ft.TextOverflow.ELLIPSIS,
+                    color=fg,
+                ),
+                ft.Text(
+                    to_persian_digits(f"{lv.get('score', 0)} امتیاز"),
                     size=10,
-                    color=ft.Colors.GREY_600
-                    ),
+                    color=fg_muted,
+                ),
             ], spacing=0, expand=True),
             ft.Column([
                 ft.Text(
                     to_persian_digits(f"{count}"),
                     size=14,
                     weight=ft.FontWeight.BOLD,
-                    color=color
-                    ),
+                    color=fg,
+                ),
                 ft.Text(
                     to_persian_digits(f"{int(ratio * 100)}٪"),
-                    size=9,
-                    color=ft.Colors.GREY_600
-                    ),
+                    size=18,
+                    color=fg_muted,
+                ),
             ], spacing=0,
                 horizontal_alignment=ft.CrossAxisAlignment.END),
-        ], spacing=10,
+        ], spacing=0,
             vertical_alignment=ft.CrossAxisAlignment.CENTER),
         padding=ft.Padding.symmetric(vertical=6, horizontal=8),
+        bgcolor=bg,
+        border_radius=10,
     )
 
 
@@ -445,21 +432,52 @@ def _build_history_card(c) -> ft.Container | None:
     if not c.history:
         return None
 
+    # ✅ بعد
     rows = []
     for h in reversed(c.history):
-        is_success = h["status"] == "completed"
-        status_text = "موفق ✅" if is_success else "شکست ❌"
-        status_color = "#2E7D32" if is_success else "#C62828"
+        # --- گارد تاریخ‌ها ---
+        start_raw = h.get("start_date")
+        end_raw = h.get("end_date")
+        if start_raw and end_raw:
+            start_g = _as_gdate(start_raw)
+            end_g = _as_gdate(end_raw)
+            date_range_line = (
+                f"از {format_jdate(_to_jd(start_g), 'd MMMM yyyy')} "
+                f"تا {format_jdate(_to_jd(end_g), 'd MMMM yyyy')}"
+            )
+        else:
+            date_range_line = "تاریخ نامشخص" if status in ("completed", "abandoned") else "در حال انجام"
+
+        status = h.get("status")
+        is_success = status == "completed"
+        is_abandoned = status == "abandoned"
+        is_failed = status == 'failed'
+
+        if is_success:
+            status_text = "موفق ✅"
+            status_color = "#2E7D32"
+            status_icon = ft.Icons.CHECK_CIRCLE
+        elif is_abandoned:
+            status_text = "رها شده ⏸"
+            status_color = "#F57C00"
+            status_icon = ft.Icons.PAUSE_CIRCLE
+        elif is_failed:
+            status_text = "شکست خورده"
+            status_color = "#F50000"
+            status_icon = ft.Icons.REMOVE_CIRCLE
+        else:
+            status_text = "در حال انجام ⏳"
+            status_color = "#1976D2"
+            status_icon = ft.Icons.HOURGLASS_EMPTY
+
+        cycle = h.get("cycle", "-")
+        days_completed = h.get("days_completed", 0)
 
         rows.append(
             ft.Container(
                 content=ft.Row([
                     ft.Container(
-                        content=ft.Icon(
-                            ft.Icons.CHECK_CIRCLE if is_success
-                            else ft.Icons.CANCEL,
-                            size=20, color=status_color,
-                        ),
+                        content=ft.Icon(status_icon, size=20, color=status_color),
                         padding=8,
                         bgcolor=ft.Colors.with_opacity(0.12, status_color),
                         border_radius=10,
@@ -467,37 +485,34 @@ def _build_history_card(c) -> ft.Container | None:
                     ft.Column([
                         ft.Row([
                             ft.Text(
-                                to_persian_digits(f"دوره {h['cycle']}"),
+                                to_persian_digits(f"دوره {cycle}"),
                                 size=12,
-                                weight=ft.FontWeight.BOLD
-                                ),
+                                weight=ft.FontWeight.BOLD,
+                            ),
+                            
                             ft.Text(
-                                f"از {format_jdate(_to_jd(_as_gdate(h['start_date'])), 'd MMMM yyyy')} "
-                                f"تا {format_jdate(_to_jd(_as_gdate(h['end_date'])), 'd MMMM yyyy')}",
-                                size=10, color=ft.Colors.GREY_600,
+                                date_range_line,
+                                size=10,
+                                color=ft.Colors.GREY_600,
                             ),
                             ft.Container(
-                                content=ft.Text(status_text, size=10,
-                                                color=ft.Colors.WHITE,
-                                                weight=ft.FontWeight.BOLD),
+                                content=ft.Text(
+                                    status_text,
+                                    size=10,
+                                    color=ft.Colors.WHITE,
+                                    weight=ft.FontWeight.BOLD,
+                                ),
                                 padding=ft.Padding.symmetric(
                                     vertical=2, horizontal=8),
                                 bgcolor=status_color,
                                 border_radius=8,
                             ),
                         ], spacing=8),
+                        
                         ft.Text(
-                            to_persian_digits(
-                                f"{to_jalali(date.fromisoformat(h['start_date']))} "
-                                f"←"
-                                f"{to_jalali(date.fromisoformat(h['end_date']))}"
-                            ),
-                            size=10, color=ft.Colors.GREY_600,
+                            to_persian_digits(f"{days_completed} روز موفق"),
+                            size=10,
                         ),
-                        ft.Text(
-                            to_persian_digits(f"{h['days_completed']} روز موفق"),
-                            size=10
-                            ),
                     ], spacing=2, expand=True),
                 ], spacing=10,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER),
