@@ -642,7 +642,7 @@ def build_chelleh_card(app, c) -> ft.Control:
             ], 
             spacing=10,
         ),
-        padding=ft.Padding.symmetric(vertical=12, horizontal=12),
+        padding=ft.Padding.symmetric(vertical=5, horizontal=12),
         border_radius=16,
         bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
         shadow=ft.BoxShadow(
@@ -653,7 +653,7 @@ def build_chelleh_card(app, c) -> ft.Control:
         ),
         ink=True,
         on_click=on_card_click,
-        margin=5,
+        margin=4,
     )
     return card
 
