@@ -9,7 +9,7 @@ DESIGNER = {
     "name": "سید نصیب",
     "role": "دبیر علوم تجربی از کهگیلویه و بویر احمد",
     "bio": "عاشق ساختن ابزارهای ساده برای بهبود عادت‌ها و پیگیری مسیر رشد.",
-    "email": "strandlife@chmail.ir",
+    "email": "chellehyar@chmail.ir",
     "github": "https://github.com/strandlife/chelleyar",
     "app_version": "0.1.0",
     "app_name": "چله‌یار",
