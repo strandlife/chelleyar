@@ -424,7 +424,7 @@ def _support_button(icon, title: str, subtitle: str,
     row_children = [
         ft.Container(
             content=ft.Icon(icon, color=ft.Colors.WHITE, size=22),
-            width=44, height=44,
+            #width=44, height=44,
             bgcolor=ft.Colors.with_opacity(0.2, ft.Colors.WHITE),
             border_radius=12,
             alignment=ft.Alignment.CENTER,
@@ -475,7 +475,7 @@ def _support_button(icon, title: str, subtitle: str,
         ink=True,
         on_click=on_click,
         animate=ft.Animation(200, ft.AnimationCurve.EASE_OUT),
-        col={ft.ResponsiveRowBreakpoint.MD: 3},
+        col={ft.ResponsiveRowBreakpoint.MD: 4},
     )
 
 # ==================================================================
@@ -530,8 +530,10 @@ def _build_support_card(app, d: dict) -> ft.Container:
 
     combo_btn = _support_button(
         icon=ft.Icons.FAVORITE,
-        title="حمایت + درخواست ویژگی",
-        subtitle="پیشنهاد خود را همراه با حمایت ارسال کنید",
+        title="حمایت",
+        subtitle="""
+        مبلغ حمایتی خود را به شماره زیر واریز نمایید
+        """,
         colors=["#7B1FA2", "#E91E63"],
         shadow_color="#7B1FA2",
         on_click=open_combo,
@@ -540,7 +542,8 @@ def _build_support_card(app, d: dict) -> ft.Container:
 
     # ---------- دکمه ۳: کمک مالی ----------
     def open_donate(e):
-        _launch_url(app, d["donate_url"])
+        #_launch_url(app, d["donate_url"])
+        _show_combo_dialog(app, d)
 
     donate_btn = _support_button(
         icon=ft.Icons.COFFEE,
@@ -557,9 +560,10 @@ def _build_support_card(app, d: dict) -> ft.Container:
         controls=[
             feature_by_email_btn,
             feature_by_github_btn,
-            combo_btn,
-            donate_btn]
-    , spacing=10,
+            #combo_btn,
+            donate_btn
+            ]
+    , spacing=5,
     run_spacing={ft.ResponsiveRowBreakpoint.XS: 10},)
 
     return elevated_card(
@@ -591,6 +595,35 @@ def _build_support_card(app, d: dict) -> ft.Container:
 
 # ---------- دیالوگ پیشنهاد ویژه ----------
 def _show_combo_dialog(app, d: dict):
+    page = app.page
+
+    def open_donate(e):
+        page.pop_dialog()
+        _launch_url(app, d["donate_url"])
+
+    dialog = ft.AlertDialog(
+        modal=True,
+        title=ft.Row([
+            ft.Icon(ft.Icons.FAVORITE, color="#E91E63", size=26),
+            ft.Text("حمایت", weight=ft.FontWeight.BOLD),
+        ]),
+        content=ft.Column([
+            ft.Text(
+                "ممنون که می خواهید از برنامه حمایت کنید"
+                "حمایت خود را به حساب زیر واریز کنید",
+                size=13,
+            ),
+            ft.Container(ft.Text('5892-1013-8806-0267'),padding=5),
+            ft.Container(height=8),
+        ], spacing=4, tight=True, width=340),
+        actions=[
+            ft.TextButton("تشکر", on_click=lambda e: page.pop_dialog()),
+        ],
+    )
+    page.show_dialog(dialog)
+
+# ---------- دیالوگ حمایت  ----------
+def _show_support_dialog(app, d: dict):
     page = app.page
 
     def open_issues(e):
